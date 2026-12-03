@@ -60,9 +60,15 @@ const Footer = () => {
 
       <div className="footer-bottom-bar">
         <div className="footer-bottom-inner">
-          <p className="copyright-text">
-            &copy; {new Date().getFullYear()} ResumeGrader.AI. All rights reserved.
-          </p>
+          <div className="footer-copyright-group">
+            <p className="copyright-text">
+              &copy; {new Date().getFullYear()} ResumeGrader.AI. All rights reserved.
+            </p>
+            <span className="footer-divider" aria-hidden="true">|</span>
+            <p className="creator-credit">
+              Crafted by <span className="creator-name">BHARADWAJ KANDLAKUNTA</span>
+            </p>
+          </div>
           <p className="built-with">
             Built for modern career advancement with advanced AI analysis.
           </p>

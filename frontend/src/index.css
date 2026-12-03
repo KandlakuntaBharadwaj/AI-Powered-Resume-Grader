@@ -4030,8 +4030,31 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 1rem;
   font-size: 0.85rem;
   color: var(--text-muted);
+}
+
+.footer-copyright-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.footer-divider {
+  color: var(--surface-border);
+  user-select: none;
+}
+
+.creator-credit {
+  color: var(--text-secondary);
+}
+
+.creator-name {
+  color: var(--primary-color);
+  font-weight: 700;
+  letter-spacing: 0.4px;
 }
 
 /* ========================================================= */
@@ -4142,6 +4165,10 @@ a {
     flex-direction: column;
     gap: 0.75rem;
     text-align: center;
+  }
+
+  .footer-copyright-group {
+    justify-content: center;
   }
 }
 
