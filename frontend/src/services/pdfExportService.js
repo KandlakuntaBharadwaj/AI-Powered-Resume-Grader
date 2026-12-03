@@ -684,7 +684,103 @@ export const downloadResumePdf = (data) => {
   }
 
   // =============================================================
-  // 10. ACTIONABLE FIXES (EXACTLY 6 PRIORITY DIRECTIVES)
+  // 10. SECTION G: PERSONALIZED JOB ROLE RECOMMENDATIONS
+  // =============================================================
+  const hasJobRecs = Array.isArray(data.jobRecommendations) && data.jobRecommendations.length > 0;
+  const hasProfileInfo = data.candidateProfile && (data.candidateProfile.primaryFocus || data.candidateProfile.experienceLevel);
+
+  if (hasJobRecs || hasProfileInfo) {
+    renderSectionHeader('Personalized Job Role Recommendations', 'G.');
+
+    if (hasProfileInfo) {
+      const cp = data.candidateProfile;
+      if (cp.experienceLevel) {
+        renderParagraph(`Detected Experience Level: ${cp.experienceLevel}`, 9, true, brandColor);
+      }
+      if (cp.primaryFocus) {
+        renderParagraph(`Technical Profile Summary: ${cp.primaryFocus}`, 8.5, false, secondaryColor);
+      }
+      if (cp.strongestSkillCombinations?.length) {
+        renderParagraph(`Strongest Skill Combinations: ${cp.strongestSkillCombinations.join('  |  ')}`, 8.5, true, primaryColor);
+      }
+      y += 4;
+    }
+
+    renderParagraph(
+      'Note: Percentages indicate your Resume Skill-Match Score calculated strictly from skills, projects, and experience in the resume (not hiring probability).',
+      8,
+      false,
+      mutedColor
+    );
+    y += 4;
+
+    if (hasJobRecs) {
+      data.jobRecommendations.forEach((rec, idx) => {
+        checkPageBreak(95);
+
+        const pct = Math.max(0, Math.min(100, Math.round(rec.skillMatchPercentage || 0)));
+        const matchColor = pct >= 75 ? successColor : pct >= 50 ? warningColor : dangerColor;
+
+        // Role title + experience fit on left, Skill-Match Score on right
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+        const levelSuffix = rec.experienceLevelFit ? `  [${rec.experienceLevelFit}]` : '';
+        doc.text(`#${idx + 1} ${rec.roleTitle}${levelSuffix}`, margin, y);
+
+        doc.setFontSize(9);
+        doc.setTextColor(matchColor[0], matchColor[1], matchColor[2]);
+        doc.text(`${pct}% Resume Skill-Match Score`, pageWidth - margin, y, { align: 'right' });
+        y += 10;
+
+        // Progress bar
+        const barHeight = 6;
+        doc.setFillColor(borderSubtle[0], borderSubtle[1], borderSubtle[2]);
+        doc.roundedRect(margin, y, contentWidth, barHeight, 3, 3, 'F');
+        if (pct > 0) {
+          doc.setFillColor(matchColor[0], matchColor[1], matchColor[2]);
+          doc.roundedRect(margin, y, Math.max(8, (pct / 100) * contentWidth), barHeight, 3, 3, 'F');
+        }
+        y += 16;
+
+        if (rec.reasoning) {
+          renderParagraph(`Evidence & Reasoning: ${rec.reasoning}`, 8.5, false, secondaryColor);
+        }
+
+        if (rec.matchedEvidence?.length) {
+          checkPageBreak(26);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8.5);
+          doc.setTextColor(successColor[0], successColor[1], successColor[2]);
+          doc.text(`Matched Resume Evidence (${rec.matchedEvidence.length}):`, margin, y);
+          y += 12;
+          renderPillBadges(rec.matchedEvidence, true);
+        }
+
+        if (rec.missingSkills?.length) {
+          checkPageBreak(26);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8.5);
+          doc.setTextColor(dangerColor[0], dangerColor[1], dangerColor[2]);
+          doc.text(`Skills to Strengthen Suitability (${rec.missingSkills.length}):`, margin, y);
+          y += 12;
+          renderPillBadges(rec.missingSkills, false);
+        }
+
+        y += 6;
+      });
+    } else {
+      renderParagraph(
+        'Insufficient role-specific technical skills or project evidence in the resume to generate targeted job recommendations accurately.',
+        8.5,
+        false,
+        secondaryColor
+      );
+    }
+  }
+
+  // =============================================================
+  // 11. ACTIONABLE FIXES (EXACTLY 6 PRIORITY DIRECTIVES)
   // =============================================================
   if (data.suggestions?.length) {
     renderSectionHeader('Top Actionable Improvement Directives (6)', 'Actionable Fixes');

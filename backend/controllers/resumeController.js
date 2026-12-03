@@ -53,6 +53,8 @@ const uploadAndAnalyze = async (req, res) => {
         contentAnalysis: aiAnalysis.contentAnalysis,
         styleAnalysis: aiAnalysis.styleAnalysis,
         skillsAnalysis: aiAnalysis.skillsAnalysis,
+        candidateProfile: aiAnalysis.candidateProfile,
+        jobRecommendations: aiAnalysis.jobRecommendations,
         formatAnalysis: aiAnalysis.formatAnalysis,
         sectionFeedback: aiAnalysis.sectionFeedback,
         user: req.user ? req.user.id : null,

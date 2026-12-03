@@ -23,6 +23,8 @@ import {
   ShieldCheck,
   Target,
   RefreshCw,
+  Info,
+  TrendingUp,
 } from 'lucide-react';
 
 const AnalysisReport = () => {
@@ -127,6 +129,8 @@ const AnalysisReport = () => {
   const fa = analysis.formatAnalysis || {};
   const sections = analysis.sectionFeedback || [];
   const suggestions = analysis.suggestions || [];
+  const candidateProfile = analysis.candidateProfile || {};
+  const jobRecommendations = Array.isArray(analysis.jobRecommendations) ? analysis.jobRecommendations : [];
 
   return (
     <div className="report-page-root">
@@ -246,6 +250,14 @@ const AnalysisReport = () => {
         </button>
 
         <button
+          className={`tab-btn ${activeTab === 'roles' ? 'active' : ''}`}
+          onClick={() => setActiveTab('roles')}
+        >
+          <Briefcase size={16} />
+          <span>G. Job Role Match ({jobRecommendations.length})</span>
+        </button>
+
+        <button
           className={`tab-btn ${activeTab === 'suggestions' ? 'active' : ''}`}
           onClick={() => setActiveTab('suggestions')}
         >
@@ -323,6 +335,48 @@ const AnalysisReport = () => {
                   'Your resume has strong foundations. Review the category tabs above and the actionable recommendations below to optimize your score before submitting.'}
               </p>
             </div>
+
+            {/* Dynamic Job Role Recommendations Preview */}
+            {jobRecommendations.length > 0 && (
+              <div className="overview-roles-preview-card">
+                <div className="overview-roles-header">
+                  <div>
+                    <div className="takeaway-header">
+                      <Briefcase size={18} className="text-gold" />
+                      <h3>Personalized Job Role Recommendations</h3>
+                    </div>
+                    <p className="overview-roles-sub">
+                      Based on your detected skills, projects, and experience ({candidateProfile.experienceLevel || 'Evaluated Profile'}). Percentages reflect Resume Skill-Match Score, not hiring probability.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-view-roles"
+                    onClick={() => setActiveTab('roles')}
+                  >
+                    <span>View Full Breakdown</span>
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+
+                <div className="overview-roles-mini-grid">
+                  {jobRecommendations.slice(0, 3).map((rec, idx) => (
+                    <div key={idx} className="overview-role-mini-item" onClick={() => setActiveTab('roles')}>
+                      <div className="mini-role-top">
+                        <span className="mini-role-rank">#{idx + 1}</span>
+                        <span className={`mini-role-match ${rec.skillMatchPercentage >= 75 ? 'text-emerald' : rec.skillMatchPercentage >= 50 ? 'text-gold' : 'text-danger'}`}>
+                          {rec.skillMatchPercentage}% Skill-Match
+                        </span>
+                      </div>
+                      <h4 className="mini-role-title">{rec.roleTitle}</h4>
+                      {rec.experienceLevelFit && (
+                        <span className="mini-role-level">{rec.experienceLevelFit}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* ATS Competitiveness Benchmark Reference */}
             <AtsCompetitivenessReference />
@@ -741,7 +795,149 @@ const AnalysisReport = () => {
         )}
 
         {/* ========================================================= */}
-        {/* TAB G: ACTIONABLE SUGGESTIONS */}
+        {/* TAB G: PERSONALIZED JOB ROLE RECOMMENDATIONS */}
+        {/* ========================================================= */}
+        {activeTab === 'roles' && (
+          <div className="tab-panel roles-panel">
+            <div className="panel-intro">
+              <h3>Personalized Job Role Recommendations</h3>
+              <p>
+                Dynamically matched to your resume&apos;s actual skills, projects, frameworks, and experience level — ranked from strongest to weakest fit.
+              </p>
+            </div>
+
+            {/* Candidate Technical Profile Card */}
+            {(candidateProfile.primaryFocus || candidateProfile.experienceLevel || candidateProfile.strongestSkillCombinations?.length > 0) && (
+              <div className="candidate-profile-card">
+                <div className="cp-header">
+                  <div className="cp-title-row">
+                    <TrendingUp size={18} className="text-gold" />
+                    <h4>Detected Technical Profile</h4>
+                  </div>
+                  {candidateProfile.experienceLevel && (
+                    <span className="cp-level-badge">{candidateProfile.experienceLevel}</span>
+                  )}
+                </div>
+                {candidateProfile.primaryFocus && (
+                  <p className="cp-focus-text">{candidateProfile.primaryFocus}</p>
+                )}
+                {candidateProfile.strongestSkillCombinations?.length > 0 && (
+                  <div className="cp-combos-wrap">
+                    <span className="cp-combos-label">Strongest Skill Combinations:</span>
+                    <div className="pill-wrap">
+                      {candidateProfile.strongestSkillCombinations.map((combo, idx) => (
+                        <span key={idx} className="kw-badge kw-rec">{combo}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Clear Score Meaning Disclaimer */}
+            <div className="pro-tip-box roles-disclaimer">
+              <Info size={16} className="pro-tip-icon" />
+              <span className="pro-tip-text">
+                <strong>Score Note:</strong> Match percentages show your <strong>Resume Skill-Match Score</strong> calculated from skills and project evidence in your resume — not a hiring probability.
+              </span>
+            </div>
+
+            {/* Ranked Role Recommendation Cards */}
+            {jobRecommendations.length > 0 ? (
+              <div className="job-recommendations-list">
+                {jobRecommendations.map((rec, idx) => {
+                  const pct = Math.max(0, Math.min(100, Math.round(rec.skillMatchPercentage || 0)));
+                  const scoreTone = pct >= 75 ? 'high' : pct >= 50 ? 'moderate' : 'low';
+
+                  return (
+                    <div key={idx} className="job-rec-card">
+                      <div className="job-rec-header">
+                        <div className="job-rec-title-block">
+                          <span className="job-rec-rank">#{idx + 1}</span>
+                          <div>
+                            <div className="job-rec-name-row">
+                              <h4>{rec.roleTitle}</h4>
+                              {rec.experienceLevelFit && (
+                                <span className="job-rec-level-pill">{rec.experienceLevelFit}</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className={`job-rec-score-pill ${scoreTone}`}>
+                          <span className="score-num">{pct}%</span>
+                          <span className="score-sub">Resume Skill-Match Score</span>
+                        </div>
+                      </div>
+
+                      {/* Skill Match Bar */}
+                      <div className="job-rec-bar-track">
+                        <div
+                          className={`job-rec-bar-fill ${scoreTone}`}
+                          style={{ width: `${pct}%` }}
+                        ></div>
+                      </div>
+
+                      {/* Evidence Reasoning */}
+                      <div className="job-rec-reasoning">
+                        <span className="jr-section-label">Why Recommended (Resume Evidence):</span>
+                        <p>{rec.reasoning}</p>
+                      </div>
+
+                      {/* Evidence & Missing Skills Two-Column Grid */}
+                      <div className="job-rec-skills-grid">
+                        <div className="jr-skills-box">
+                          <span className="jr-box-title text-success">
+                            <CheckCircle2 size={15} />
+                            Matched Skills &amp; Evidence ({rec.matchedEvidence?.length || 0})
+                          </span>
+                          <div className="pill-wrap">
+                            {rec.matchedEvidence?.length > 0 ? (
+                              rec.matchedEvidence.map((ev, i) => (
+                                <span key={i} className="kw-badge kw-match">{ev}</span>
+                              ))
+                            ) : (
+                              <span className="empty-subtext">Supported by overall resume profile.</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="jr-skills-box">
+                          <span className="jr-box-title text-danger">
+                            <XCircle size={15} />
+                            Skills to Strengthen Suitability ({rec.missingSkills?.length || 0})
+                          </span>
+                          <div className="pill-wrap">
+                            {rec.missingSkills?.length > 0 ? (
+                              rec.missingSkills.map((ms, i) => (
+                                <span key={i} className="kw-badge kw-miss">+ {ms}</span>
+                              ))
+                            ) : (
+                              <span className="empty-subtext">Strong alignment across core requirements.</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="empty-suggestions">
+                <Briefcase size={34} className="text-muted" />
+                <h4>No Specific Role Recommendations Available</h4>
+                <p>
+                  {candidateProfile.primaryFocus
+                    ? 'The uploaded resume did not contain enough technical skills, projects, or role-specific evidence to recommend targeted job roles accurately without guessing.'
+                    : 'Run a fresh resume analysis to generate personalized, evidence-based job role recommendations.'}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB H: ACTIONABLE SUGGESTIONS */}
         {/* ========================================================= */}
         {activeTab === 'suggestions' && (
           <div className="tab-panel suggestions-panel">

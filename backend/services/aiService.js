@@ -1,6 +1,206 @@
 const { HfInference } = require('@huggingface/inference');
-const { processDomainKeywords, detectDomains } = require('./keywordService');
+const { processDomainKeywords, detectDomains, extractKeywordsFromText, isEquivalentPresentInResume } = require('./keywordService');
 const { DOMAINS } = require('../data/keywordDatabase');
+
+/**
+ * Determines whether the resume represents a beginner / entry-level / junior candidate
+ * rather than a multi-year senior professional.
+ */
+const inferBeginnerOrEntryLevel = (resumeText = '', rawExperienceLevel = '') => {
+  const textLower = String(resumeText).toLowerCase();
+  const levelLower = String(rawExperienceLevel).toLowerCase();
+
+  // Explicit multi-year experience patterns (4+ years)
+  const multiYearMatch = textLower.match(/(\d+)\+?\s*years?\s*(?:of\s*)?(?:experience|industry|professional|software|engineering|work)/i);
+  const explicitYears = multiYearMatch ? parseInt(multiYearMatch[1], 10) : 0;
+
+  const hasSeniorTitleInResume = /\b(senior software|sr\.?\s+software|staff engineer|principal engineer|engineering manager|tech lead|lead developer)\b/i.test(textLower);
+  if (explicitYears >= 4 || hasSeniorTitleInResume) {
+    return false;
+  }
+
+  if (/\b(entry[- ]?level|fresher|student|intern|graduate|junior|insufficient)\b/i.test(levelLower)) {
+    return true;
+  }
+
+  const hasAcademicOrEntrySignals = /\b(fresher|b\.?tech|b\.?e\.?|bachelor|undergraduate|student|intern|internship|cgpa|gpa|university|college)\b/i.test(textLower);
+  if (hasAcademicOrEntrySignals && explicitYears < 3) {
+    return true;
+  }
+
+  return false;
+};
+
+/**
+ * Validates, deduplicates, seniority-aligns, and ranks dynamic job role recommendations.
+ * Never fabricates or returns static fallback job roles.
+ */
+const normalizeJobRecommendations = (raw = {}, resumeText = '', processedKws = {}) => {
+  const rawProfile = raw.candidateProfile || {};
+  const isBeginnerOrEntry = inferBeginnerOrEntryLevel(resumeText, rawProfile.experienceLevel);
+
+  let experienceLevel = typeof rawProfile.experienceLevel === 'string' && rawProfile.experienceLevel.trim()
+    ? rawProfile.experienceLevel.trim()
+    : (isBeginnerOrEntry ? 'Entry-Level / Fresher' : 'Not Specified');
+
+  if (isBeginnerOrEntry && /\b(senior|staff|principal|lead|executive|director)\b/i.test(experienceLevel)) {
+    experienceLevel = 'Entry-Level / Junior';
+  }
+
+  const primaryFocus = typeof rawProfile.primaryFocus === 'string' && rawProfile.primaryFocus.trim()
+    ? rawProfile.primaryFocus.trim()
+    : '';
+
+  const strongestSkillCombinations = Array.isArray(rawProfile.strongestSkillCombinations)
+    ? Array.from(new Set(
+        rawProfile.strongestSkillCombinations
+          .filter((s) => typeof s === 'string' && s.trim().length > 1)
+          .map((s) => s.trim())
+      )).slice(0, 5)
+    : [];
+
+  const candidateProfile = {
+    experienceLevel,
+    primaryFocus,
+    strongestSkillCombinations,
+  };
+
+  // Sparse resume safeguard: return empty recommendations if resume text lacks sufficient substance
+  const techMatched = processedKws?.skillsAnalysis?.matchingTechnicalSkills || [];
+  if ((!resumeText || resumeText.trim().length < 60) && techMatched.length === 0) {
+    return { candidateProfile, jobRecommendations: [] };
+  }
+
+  const rawRecs = Array.isArray(raw.jobRecommendations) ? raw.jobRecommendations : [];
+  if (rawRecs.length === 0) {
+    return { candidateProfile, jobRecommendations: [] };
+  }
+
+  const foundCanonicalSet = new Set(
+    (processedKws?.keywordsExtracted || []).map((k) => String(k).toLowerCase())
+  );
+  const textLower = String(resumeText || '').toLowerCase();
+
+  const seniorOnlyTitleRegex = /\b(cto|vp|vice president|director|head of|principal|staff engineer|chief|architect|engineering manager|tech lead)\b/i;
+  const seniorPrefixRegex = /\b(?:senior|sr\.?|lead)\s+/i;
+  const seniorPrefixReplaceRegex = /\b(?:senior|sr\.?|lead)\s+/gi;
+
+  // Guard against generic SWE/Java fallback hallucinations when resume lacks supporting skills
+  const isRoleSupportedByResumeEvidence = (title) => {
+    const t = title.toLowerCase();
+    if (/\bjava\b(?!script)/i.test(t)) {
+      if (!foundCanonicalSet.has('java') && !/\bjava\b(?!script)/i.test(textLower)) {
+        return false;
+      }
+    }
+    if (/\b(frontend|front[- ]end|ui developer|web designer)\b/i.test(t)) {
+      const hasFrontendEvidence = /\b(html5?|css3?|react\.?js|reactjs|react|angular|vue\.?js|vuejs|next\.?js|tailwind|bootstrap|sass|scss|javascript|typescript|frontend|front[- ]end)\b/i.test(textLower);
+      if (!hasFrontendEvidence) return false;
+    }
+    if (/\b(backend|back[- ]end)\s+(?:developer|engineer)\b/i.test(t)) {
+      const hasBackendEvidence = /\b(node\.?js|nodejs|express\.?js|expressjs|django|flask|fastapi|spring|spring boot|rest\s*api|restful|graphql|microservices|backend|back[- ]end|php|laravel|ruby on rails|golang|\.net|asp\.net)\b/i.test(textLower);
+      if (!hasBackendEvidence) return false;
+    }
+    if (/\bfull[- ]?stack\b/i.test(t)) {
+      const hasWebStack = /\b(react|angular|vue|html|css|node\.?js|express|django|flask|spring|mern|mean|full[- ]?stack)\b/i.test(textLower);
+      if (!hasWebStack) return false;
+    }
+    return true;
+  };
+
+  const cleanedMap = new Map();
+
+  for (const item of rawRecs) {
+    if (!item || typeof item.roleTitle !== 'string') continue;
+
+    let roleTitle = item.roleTitle.trim();
+    if (roleTitle.length < 3) continue;
+    if (!isRoleSupportedByResumeEvidence(roleTitle)) continue;
+
+    let experienceLevelFit = typeof item.experienceLevelFit === 'string' && item.experienceLevelFit.trim()
+      ? item.experienceLevelFit.trim()
+      : experienceLevel;
+
+    // Enforce seniority alignment: never recommend senior-level roles to entry-level/beginner resumes
+    if (isBeginnerOrEntry) {
+      if (seniorOnlyTitleRegex.test(roleTitle)) {
+        continue;
+      }
+      if (seniorPrefixRegex.test(roleTitle)) {
+        roleTitle = roleTitle.replace(seniorPrefixReplaceRegex, '').trim();
+        experienceLevelFit = 'Entry-Level / Junior';
+      }
+      if (/\b(senior|staff|principal|lead)\b/i.test(experienceLevelFit)) {
+        experienceLevelFit = 'Entry-Level / Junior';
+      }
+    }
+
+    const reasoning = typeof item.reasoning === 'string' ? item.reasoning.trim() : '';
+    if (!reasoning) continue;
+
+    const skillMatchPercentage = typeof item.skillMatchPercentage === 'number' && !isNaN(item.skillMatchPercentage)
+      ? Math.max(0, Math.min(100, Math.round(item.skillMatchPercentage)))
+      : 0;
+
+    // Ground matchedEvidence against actual resume text / extracted skills
+    const rawEvidence = Array.isArray(item.matchedEvidence) ? item.matchedEvidence : [];
+    const matchedEvidence = [];
+    const seenEvidence = new Set();
+
+    for (const ev of rawEvidence) {
+      if (typeof ev !== 'string') continue;
+      const trimmedEv = ev.trim();
+      if (!trimmedEv || seenEvidence.has(trimmedEv.toLowerCase())) continue;
+
+      const isKnown = isEquivalentPresentInResume(trimmedEv, resumeText, foundCanonicalSet);
+      const tokens = trimmedEv.toLowerCase().split(/[\s,/()+.-]+/).filter((t) => t.length >= 2);
+      const hasTokenInText = tokens.some((tok) => textLower.includes(tok));
+
+      if (isKnown || hasTokenInText) {
+        seenEvidence.add(trimmedEv.toLowerCase());
+        matchedEvidence.push(trimmedEv);
+      }
+    }
+
+    // Filter missingSkills so equivalents already present in the resume are never marked missing
+    const rawMissing = Array.isArray(item.missingSkills) ? item.missingSkills : [];
+    const missingSkills = [];
+    const seenMissing = new Set();
+
+    for (const ms of rawMissing) {
+      if (typeof ms !== 'string') continue;
+      const trimmedMs = ms.trim();
+      if (!trimmedMs || seenMissing.has(trimmedMs.toLowerCase())) continue;
+
+      if (!isEquivalentPresentInResume(trimmedMs, resumeText, foundCanonicalSet)) {
+        seenMissing.add(trimmedMs.toLowerCase());
+        missingSkills.push(trimmedMs);
+      }
+    }
+
+    const normalizedKey = roleTitle.toLowerCase();
+    const candidateRec = {
+      roleTitle,
+      experienceLevelFit,
+      skillMatchPercentage,
+      reasoning,
+      matchedEvidence: matchedEvidence.slice(0, 6),
+      missingSkills: missingSkills.slice(0, 5),
+    };
+
+    const existing = cleanedMap.get(normalizedKey);
+    if (!existing || candidateRec.skillMatchPercentage > existing.skillMatchPercentage) {
+      cleanedMap.set(normalizedKey, candidateRec);
+    }
+  }
+
+  // Rank strictly from strongest to weakest skill-match relevance
+  const jobRecommendations = Array.from(cleanedMap.values())
+    .sort((a, b) => b.skillMatchPercentage - a.skillMatchPercentage)
+    .slice(0, 5);
+
+  return { candidateProfile, jobRecommendations };
+};
 
 /**
  * Normalizes and ensures all expected fields are present in the AI analysis output.
@@ -215,6 +415,12 @@ const normalizeAnalysisOutput = (raw, resumeText, jobDescription) => {
     });
   }
 
+  const { candidateProfile, jobRecommendations } = normalizeJobRecommendations(
+    raw,
+    resumeText,
+    processedKws
+  );
+
   return {
     score,
     matchPercentage,
@@ -226,6 +432,8 @@ const normalizeAnalysisOutput = (raw, resumeText, jobDescription) => {
     contentAnalysis,
     styleAnalysis,
     skillsAnalysis,
+    candidateProfile,
+    jobRecommendations,
     formatAnalysis,
     sectionFeedback,
   };
@@ -254,7 +462,7 @@ const callGroqWithFallback = async (apiKey, prompt) => {
           model,
           messages: [{ role: 'user', content: prompt }],
           temperature: 0.2,
-          max_tokens: 4000,
+          max_tokens: 4500,
         }),
       });
 
@@ -287,11 +495,15 @@ const analyzeResume = async (resumeText, jobDescription = '') => {
   try {
     const activeDomains = detectDomains(resumeText, jobDescription);
     const domainNames = Array.from(activeDomains).map((d) => DOMAINS[d]?.name || d).join(', ');
+    const detectedTechSkills = extractKeywordsFromText(resumeText)
+      .filter((k) => k.type !== 'soft')
+      .map((k) => k.canonical);
 
     const prompt = `
 You are a senior ATS (Applicant Tracking System) software architect and expert executive resume reviewer.
 Analyze the following extracted resume text thoroughly and objectively.
-Target Engineering Domain: ${domainNames}
+Detected Candidate Domain(s): ${domainNames}
+Verified Technical Skills Found in Resume: ${detectedTechSkills.length > 0 ? detectedTechSkills.join(', ') : 'Inspect resume text directly'}
 ${jobDescription ? `Compare it strictly against the target job description:\n${jobDescription}\n` : `Evaluate it against competitive standards within ${domainNames}.`}
 
 Extracted Resume Text:
@@ -315,7 +527,24 @@ CRITICAL EVALUATION RULES:
 4. Extract matching vs missing keywords accurately.
 5. Provide detailed, informative breakdowns for Content, Style, Skills, Format, and Section-by-Section evaluation.
 6. Provide EXACTLY 6 high-impact, actionable suggestions with concrete fixes.
-7. Keep all individual feedback sentences clear and focused (1-2 sentences per field) so the JSON is fully complete and valid.
+7. DYNAMIC, RESUME-SPECIFIC JOB ROLE RECOMMENDATIONS:
+   - Analyze the ENTIRE extracted resume (technical skills, programming languages, frameworks, tools, projects, internships, work experience, and education) to determine the candidate's real technical profile, experience level, and strongest skill combinations.
+   - CRITICAL DOMAIN MATCHING: NEVER default to generic software developer roles (such as "Frontend Developer", "Backend Developer", "Full Stack Developer", or "Java Developer") unless the resume explicitly proves web frontend UI, backend server/API frameworks, or Java development. Always match the candidate's ACTUAL specialized domain and project evidence:
+     * Data Science / Analytics evidence (SQL, Pandas, NumPy, Statistics, Power BI, Tableau, Excel, EDA, Regression/Classification) -> Data Analyst, Junior Data Scientist, Business Intelligence Analyst, Data Engineering Intern, etc.
+     * AI / Machine Learning evidence (PyTorch, TensorFlow, Scikit-learn, Deep Learning, NLP, Computer Vision, LLM, RAG, Prompt Engineering) -> AI/ML Engineer, Machine Learning Developer, NLP Engineer, Computer Vision Engineer, GenAI Engineer, etc.
+     * Cybersecurity evidence (Network Security, Penetration Testing, Ethical Hacking, SIEM, SOC, OWASP, Wireshark, Nmap, Kali Linux, Vulnerability Assessment) -> SOC Analyst, Cybersecurity Analyst, Junior Penetration Tester, Security Engineer, Network Security Analyst, etc.
+     * ECE / Electronics evidence (Embedded Systems, Microcontrollers, Arduino, ESP32, STM32, Verilog, VHDL, FPGA, VLSI, PCB Design, IoT, Signal Processing, MATLAB) -> Embedded Systems Engineer, VLSI Design Engineer, IoT Engineer, Firmware Developer, FPGA/Hardware Design Engineer, etc.
+     * EEE / Electrical evidence (Power Systems, Power Electronics, PLC, SCADA, Electrical Machines, Control Systems, Smart Grid, ETAP) -> Electrical Design Engineer, PLC/SCADA Automation Engineer, Power Systems Engineer, Control Systems Engineer, etc.
+     * Mechanical evidence (SolidWorks, AutoCAD, CATIA, ANSYS, FEA, CFD, CAD/CAM, CNC, Thermodynamics, Robotics, GD&T) -> Mechanical Design Engineer, CAD/CAE Analyst, Manufacturing Engineer, Robotics Engineer, etc.
+     * Civil evidence (AutoCAD, STAAD Pro, ETABS, Revit, BIM, Structural Analysis, RCC Design, Surveying, Quantity Estimation, Geotechnical) -> Structural Engineer, Civil Site Engineer, BIM Engineer, Quantity Surveyor, Geotechnical Engineer, etc.
+     * CSE Software/Cloud/Web evidence -> roles matching their exact stack (e.g., React Frontend Developer, Node.js Backend Developer, Java Spring Developer, Cloud/DevOps Associate, Mobile Developer, QA Automation Engineer).
+   - Recommend up to 4–5 specific job roles (or FEWER — even 0, 1, or 2 — if the resume lacks sufficient evidence; NEVER invent irrelevant roles or use generic defaults) that genuinely align with their actual skills and projects, NOT just degree name or a single language.
+   - Rank roles strictly from strongest to weakest relevance.
+   - Calculate "skillMatchPercentage" (0–100) representing the resume-to-role skill match score based strictly on evidence in the resume (NOT hiring probability).
+   - Explain why each role is recommended by citing concrete skills, tools, projects, or experience actually found in the resume.
+   - List realistic missing or additional skills for each role (do NOT mark a skill missing if its equivalent is already in the resume).
+   - STRICT SENIORITY ALIGNMENT: Never recommend Senior, Staff, Principal, Lead, Architect, or Manager positions if the resume only demonstrates student, fresher, internship, or beginner/entry-level experience.
+8. Keep all individual feedback sentences clear and focused (1-2 sentences per field) so the JSON is fully complete and valid.
 
 Return ONLY a valid JSON object with the following structure (no markdown formatting, no preamble, no backticks):
 {
@@ -368,6 +597,21 @@ Return ONLY a valid JSON object with the following structure (no markdown format
     "missingSoftSkills": [<array of soft skills recommended for the role>],
     "recommendedSkills": [<array of complementary trending skills>]
   },
+  "candidateProfile": {
+    "experienceLevel": "<Entry-Level / Fresher | Junior | Mid-Level | Senior | Insufficient Info>",
+    "primaryFocus": "<1 sentence summarizing the candidate's actual technical profile and strongest skill combinations from the resume>",
+    "strongestSkillCombinations": [<array of 2-4 strongest co-occurring skill clusters actually evidenced in the uploaded resume>]
+  },
+  "jobRecommendations": [
+    {
+      "roleTitle": "<specific role title matching candidate's real skills and experience level>",
+      "experienceLevelFit": "<Entry-Level | Junior | Mid-Level | Senior>",
+      "skillMatchPercentage": <number 0-100 representing resume-to-role skill match score>,
+      "reasoning": "<1-2 sentences citing specific skills, frameworks, projects, internships, or experience from the resume that justify this role>",
+      "matchedEvidence": [<array of 3-6 matching skills, tools, or project keywords actually found in the resume>],
+      "missingSkills": [<array of 2-5 additional or missing skills that would strengthen suitability for this role>]
+    }
+  ],
   "formatAnalysis": {
     "resumeStructure": "<evaluation of resume layout and parsing friendliness>",
     "sectionOrganization": "<evaluation of section hierarchy and logical order>",
@@ -457,7 +701,7 @@ Return ONLY a valid JSON object with the following structure (no markdown format
           model,
           messages: [{ role: 'user', content: prompt }],
           temperature: 0.2,
-          max_tokens: 4000,
+          max_tokens: 4500,
         }),
       });
 
@@ -482,7 +726,7 @@ Return ONLY a valid JSON object with the following structure (no markdown format
           model,
           messages: [{ role: 'user', content: prompt }],
           temperature: 0.2,
-          max_tokens: 4000,
+          max_tokens: 4500,
         }),
       });
 
@@ -535,7 +779,7 @@ Return ONLY a valid JSON object with the following structure (no markdown format
       const response = await hf.chatCompletion({
         model: selectedModel,
         messages: [{ role: 'user', content: prompt }],
-        max_tokens: 2500,
+        max_tokens: 3200,
         temperature: 0.3,
       });
 
@@ -589,4 +833,5 @@ Return ONLY a valid JSON object with the following structure (no markdown format
 module.exports = {
   analyzeResume,
   normalizeAnalysisOutput,
+  normalizeJobRecommendations,
 };

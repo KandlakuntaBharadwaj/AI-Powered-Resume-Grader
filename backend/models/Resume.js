@@ -85,6 +85,21 @@ const resumeSchema = mongoose.Schema(
       missingSoftSkills: { type: [String], default: [] },
       recommendedSkills: { type: [String], default: [] },
     },
+    candidateProfile: {
+      experienceLevel: { type: String, default: '' },
+      primaryFocus: { type: String, default: '' },
+      strongestSkillCombinations: { type: [String], default: [] },
+    },
+    jobRecommendations: [
+      {
+        roleTitle: { type: String, required: true },
+        experienceLevelFit: { type: String, default: '' },
+        skillMatchPercentage: { type: Number, default: 0 },
+        reasoning: { type: String, default: '' },
+        matchedEvidence: { type: [String], default: [] },
+        missingSkills: { type: [String], default: [] },
+      },
+    ],
     formatAnalysis: {
       resumeStructure: { type: String, default: '' },
       sectionOrganization: { type: String, default: '' },

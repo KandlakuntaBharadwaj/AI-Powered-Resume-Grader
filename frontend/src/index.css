@@ -4513,3 +4513,363 @@ a {
   font-size: 0.82rem;
   line-height: 1.45;
 }
+
+/* ========================================================= */
+/* DYNAMIC JOB ROLE RECOMMENDATIONS UI                       */
+/* ========================================================= */
+.overview-roles-preview-card {
+  background: var(--surface-color);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+  padding: 1.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.overview-roles-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.overview-roles-sub {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  margin-top: 0.35rem;
+}
+
+.btn-view-roles {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+.overview-roles-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+
+@media (max-width: 868px) {
+  .overview-roles-mini-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.overview-role-mini-item {
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  padding: 1.05rem 1.15rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.overview-role-mini-item:hover {
+  transform: translateY(-2px);
+  border-color: rgba(250, 204, 21, 0.45);
+}
+
+.mini-role-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mini-role-rank {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--primary-color);
+  background: rgba(250, 204, 21, 0.12);
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-sm);
+}
+
+.mini-role-match {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.mini-role-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #FFFFFF;
+  margin: 0.15rem 0 0;
+}
+
+.mini-role-level {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+/* Candidate Technical Profile Card */
+.candidate-profile-card {
+  background: var(--surface-color);
+  border: 1px solid var(--surface-border);
+  border-left: 4px solid var(--primary-color);
+  border-radius: var(--radius-md);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.cp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.cp-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.cp-title-row h4 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #FFFFFF;
+  margin: 0;
+}
+
+.cp-level-badge {
+  background: rgba(250, 204, 21, 0.14);
+  color: var(--primary-color);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-full);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.cp-focus-text {
+  font-size: 0.94rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+  margin: 0;
+}
+
+.cp-combos-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.4rem;
+}
+
+.cp-combos-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.roles-disclaimer {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* Ranked Job Recommendation Cards */
+.job-recommendations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.job-rec-card {
+  background: var(--surface-color);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+  padding: 1.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  transition: border-color 0.2s ease;
+}
+
+.job-rec-card:hover {
+  border-color: rgba(250, 204, 21, 0.4);
+}
+
+.job-rec-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.job-rec-title-block {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.job-rec-rank {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: rgba(250, 204, 21, 0.14);
+  color: var(--primary-color);
+  border: 1px solid rgba(250, 204, 21, 0.3);
+  font-size: 0.95rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.job-rec-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.job-rec-name-row h4 {
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: #FFFFFF;
+  margin: 0;
+}
+
+.job-rec-level-pill {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  border: 1px solid var(--surface-border);
+  padding: 0.18rem 0.65rem;
+  border-radius: var(--radius-full);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.job-rec-score-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--surface-border);
+  background: var(--surface-card);
+}
+
+.job-rec-score-pill.high {
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.1);
+}
+
+.job-rec-score-pill.moderate {
+  border-color: rgba(250, 204, 21, 0.35);
+  background: rgba(250, 204, 21, 0.1);
+}
+
+.job-rec-score-pill.low {
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.job-rec-score-pill .score-num {
+  font-size: 1.2rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.job-rec-score-pill.high .score-num { color: #22C55E; }
+.job-rec-score-pill.moderate .score-num { color: #FACC15; }
+.job-rec-score-pill.low .score-num { color: #EF4444; }
+
+.job-rec-score-pill .score-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.job-rec-bar-track {
+  width: 100%;
+  height: 7px;
+  background: var(--surface-hover);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.job-rec-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  transition: width 0.6s ease;
+}
+
+.job-rec-bar-fill.high { background: #22C55E; }
+.job-rec-bar-fill.moderate { background: #FACC15; }
+.job-rec-bar-fill.low { background: #EF4444; }
+
+.job-rec-reasoning {
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.9rem 1.05rem;
+}
+
+.jr-section-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--primary-color);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 0.35rem;
+}
+
+.job-rec-reasoning p {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+  margin: 0;
+}
+
+.job-rec-skills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+}
+
+@media (max-width: 768px) {
+  .job-rec-skills-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .job-rec-score-pill {
+    align-items: flex-start;
+  }
+}
+
+.jr-skills-box {
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.95rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.jr-box-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+}

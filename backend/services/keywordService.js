@@ -12,9 +12,14 @@ const { DOMAINS, KEYWORDS } = require('../data/keywordDatabase');
  * @returns {Set<string>} Set of active domain IDs (e.g., 'CSE', 'AI_ML', 'ECE', etc.)
  */
 const detectDomains = (resumeText = '', jobDescription = '') => {
-  const combinedText = `${resumeText} ${jobDescription}`.toLowerCase();
+  const resumeLower = String(resumeText || '').toLowerCase();
+  const jdLower = String(jobDescription || '').toLowerCase();
+  const combinedText = `${resumeLower} ${jdLower}`;
   const detected = new Set();
   const domainScores = {};
+
+  // Broad academic degree labels that students in AI/ML, Data Science, or Cybersecurity also share
+  const broadDegreeIdentifiers = new Set(['computer science', 'cse', 'information technology', 'computer engineering']);
 
   // Initialize scores
   Object.keys(DOMAINS).forEach((domKey) => {
@@ -26,15 +31,15 @@ const detectDomains = (resumeText = '', jobDescription = '') => {
     domObj.identifiers.forEach((ident) => {
       const regex = new RegExp(`\\b${ident.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
       if (regex.test(combinedText)) {
-        // Job description matches carry higher weight
-        const jdRegex = new RegExp(`\\b${ident.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
-        const weight = jdRegex.test(jobDescription.toLowerCase()) ? 4 : 2;
+        const isInJD = regex.test(jdLower);
+        const isBroadDegree = broadDegreeIdentifiers.has(ident.toLowerCase());
+        const weight = isInJD ? 6 : (isBroadDegree ? 1 : 4);
         domainScores[domKey] += weight;
       }
     });
   });
 
-  // 2. Tally technical keywords present in the text per domain
+  // 2. Tally technical keywords present in the text per domain (exclusivity-weighted)
   KEYWORDS.forEach((kw) => {
     if (kw.domains.includes('ALL')) return;
 
@@ -47,28 +52,33 @@ const detectDomains = (resumeText = '', jobDescription = '') => {
     }
 
     if (matched) {
+      // Domain-exclusive skills carry much stronger signal than shared cross-branch tools (Python, Git, Linux, etc.)
+      const kwWeight = kw.domains.length === 1 ? 3 : kw.domains.length === 2 ? 1.5 : 0.5;
       kw.domains.forEach((dom) => {
         if (domainScores[dom] !== undefined) {
-          domainScores[dom] += 1;
+          domainScores[dom] += kwWeight;
         }
       });
     }
   });
 
-  // Determine threshold
+  // Determine active domain(s)
   const sortedDomains = Object.entries(domainScores).sort((a, b) => b[1] - a[1]);
   const highestScore = sortedDomains[0] ? sortedDomains[0][1] : 0;
 
   if (highestScore > 0) {
-    // Include the top domain, plus any secondary domain with at least 40% of the top score
+    const threshold = Math.max(1, highestScore * 0.55);
     sortedDomains.forEach(([dom, sc]) => {
-      if (sc >= Math.max(3, highestScore * 0.4)) {
+      if (sc >= threshold) {
         detected.add(dom);
       }
     });
+    if (detected.size === 0) {
+      detected.add(sortedDomains[0][0]);
+    }
   }
 
-  // Fallback: Default to CSE if no specific engineering branch could be determined
+  // Fallback: Default to CSE only if no engineering domain signals could be determined at all
   if (detected.size === 0) {
     detected.add('CSE');
   }
