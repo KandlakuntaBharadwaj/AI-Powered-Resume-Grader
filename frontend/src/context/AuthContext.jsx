@@ -1,5 +1,5 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
-import { loginUser, registerUser, getProfile } from '../apis/api';
+import { loginUser, registerUser, googleAuthUser, getProfile } from '../apis/api';
 
 const AuthContext = createContext();
 
@@ -65,8 +65,31 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const loginWithGoogle = async (idToken) => {
+    setLoading(true);
+    try {
+      const res = await googleAuthUser(idToken);
+      if (res.success && res.token) {
+        localStorage.setItem('token', res.token);
+        setToken(res.token);
+        setUser(res.user);
+        return res;
+      } else {
+        throw new Error(res.message || 'Google authentication failed.');
+      }
+    } catch (err) {
+      setLoading(false);
+      throw err;
+    }
+  };
+
   const logout = () => {
     localStorage.removeItem('token');
+    try {
+      window.google?.accounts?.id?.disableAutoSelect?.();
+    } catch {
+      // Ignore if Google Identity Services is not loaded
+    }
     setToken(null);
     setUser(null);
     setLoading(false);
@@ -80,6 +103,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         login,
         register,
+        loginWithGoogle,
         logout,
         isAuthenticated: !!token,
       }}

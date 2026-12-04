@@ -66,7 +66,19 @@ const Profile = () => {
       <div className="profile-header-card">
         <div className="profile-hero-info">
           <div className="profile-avatar-large">
-            {profile?.name ? profile.name.charAt(0).toUpperCase() : 'U'}
+            {profile?.profilePicture ? (
+              <img
+                src={profile.profilePicture}
+                alt={profile?.name || 'User'}
+                className="avatar-img-fit"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            ) : (
+              profile?.name ? profile.name.charAt(0).toUpperCase() : 'U'
+            )}
           </div>
           <div>
             <h1>{profile?.name || 'Candidate Account'}</h1>
@@ -119,7 +131,13 @@ const Profile = () => {
             <div className="profile-item">
               <span className="item-label">Account Security</span>
               <p className="item-val text-success">
-                <ShieldCheck size={14} /> Verified & Active
+                <ShieldCheck size={14} /> Verified &amp; Active (
+                {profile?.authProvider === 'google'
+                  ? 'Google OAuth'
+                  : profile?.authProvider === 'both'
+                    ? 'Email & Google Linked'
+                    : 'Email & Password'}
+                )
               </p>
             </div>
           </div>

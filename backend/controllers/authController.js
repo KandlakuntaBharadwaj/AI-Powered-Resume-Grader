@@ -1,7 +1,10 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
 const Resume = require('../models/Resume');
+
+const googleClient = new OAuth2Client();
 
 // Generate JWT Helper
 const generateToken = (id) => {
@@ -9,6 +12,15 @@ const generateToken = (id) => {
     expiresIn: '7d',
   });
 };
+
+// Format public user payload consistently across auth endpoints
+const formatUserPayload = (user) => ({
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  profilePicture: user.profilePicture || '',
+  authProvider: user.authProvider || 'local',
+});
 
 // @desc    Register a new user
 // @route   POST /api/auth/register
@@ -38,9 +50,17 @@ const registerUser = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Passwords do not match.' });
     }
 
+    const normalizedEmail = email.trim().toLowerCase();
+
     // Check duplicate email
-    const userExists = await User.findOne({ email });
+    const userExists = await User.findOne({ email: normalizedEmail });
     if (userExists) {
+      if (!userExists.password && userExists.authProvider === 'google') {
+        return res.status(400).json({
+          success: false,
+          message: 'An account with this email already exists via Google Sign-In. Please sign in with Google.',
+        });
+      }
       return res.status(400).json({ success: false, message: 'User already exists with this email.' });
     }
 
@@ -50,9 +70,10 @@ const registerUser = async (req, res) => {
 
     // Store user in database
     const user = await User.create({
-      name,
-      email,
+      name: name.trim(),
+      email: normalizedEmail,
       password: hashedPassword,
+      authProvider: 'local',
     });
 
     if (user) {
@@ -60,11 +81,7 @@ const registerUser = async (req, res) => {
         success: true,
         message: 'Registration successful.',
         token: generateToken(user._id),
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-        },
+        user: formatUserPayload(user),
       });
     } else {
       res.status(400).json({ success: false, message: 'Invalid user data.' });
@@ -89,9 +106,17 @@ const loginUser = async (req, res) => {
     }
 
     // Find user
-    const user = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+    }
+
+    if (!user.password) {
+      return res.status(401).json({
+        success: false,
+        message: 'This account uses Google Sign-In. Please continue with Google or use Forgot Password to set a password.',
+      });
     }
 
     // Check password
@@ -104,11 +129,7 @@ const loginUser = async (req, res) => {
       success: true,
       message: 'Login successful.',
       token: generateToken(user._id),
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-      },
+      user: formatUserPayload(user),
     });
 
   } catch (error) {
@@ -133,8 +154,11 @@ const getUserProfile = async (req, res) => {
     res.status(200).json({
       success: true,
       data: {
+        id: user._id,
         name: user.name,
         email: user.email,
+        profilePicture: user.profilePicture || '',
+        authProvider: user.authProvider || 'local',
         createdAt: user.createdAt,
         totalAnalyses,
       },
@@ -157,7 +181,8 @@ const forgotPassword = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please enter your email.' });
     }
 
-    const user = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       return res.status(404).json({ success: false, message: 'No account found with this email.' });
     }
@@ -206,8 +231,9 @@ const resetPassword = async (req, res) => {
     }
 
     // Find user by email and matching token, and check if token is not expired
+    const normalizedEmail = email.trim().toLowerCase();
     const user = await User.findOne({
-      email,
+      email: normalizedEmail,
       resetPasswordToken: token,
       resetPasswordExpires: { $gt: Date.now() },
     });
@@ -219,6 +245,7 @@ const resetPassword = async (req, res) => {
     // Hash the new password
     const salt = await bcrypt.genSalt(10);
     user.password = await bcrypt.hash(newPassword, salt);
+    user.authProvider = user.googleId ? 'both' : 'local';
 
     // Clear reset password fields
     user.resetPasswordToken = undefined;
@@ -236,9 +263,129 @@ const resetPassword = async (req, res) => {
   }
 };
 
+// @desc    Authenticate or register user via Google OAuth ID Token
+// @route   POST /api/auth/google
+// @access  Public
+const googleAuth = async (req, res) => {
+  try {
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    if (!clientId || clientId.includes('your_google_client_id')) {
+      return res.status(503).json({
+        success: false,
+        message: 'Google authentication is not configured on the server.',
+      });
+    }
+
+    const idToken = req.body?.idToken || req.body?.credential;
+    if (!idToken || typeof idToken !== 'string') {
+      return res.status(400).json({
+        success: false,
+        message: 'Google ID token is required.',
+      });
+    }
+
+    let payload;
+    try {
+      const ticket = await googleClient.verifyIdToken({
+        idToken,
+        audience: clientId,
+      });
+      payload = ticket.getPayload();
+    } catch (verifyErr) {
+      console.warn('Google ID token verification failed:', verifyErr.message);
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid or expired Google authentication token. Please try again.',
+      });
+    }
+
+    if (!payload || !payload.sub || !payload.email) {
+      return res.status(401).json({
+        success: false,
+        message: 'Could not verify your Google account details.',
+      });
+    }
+
+    if (payload.email_verified !== true) {
+      return res.status(403).json({
+        success: false,
+        message: 'Your Google email address is not verified. Please verify your email with Google and try again.',
+      });
+    }
+
+    const googleId = String(payload.sub);
+    const verifiedEmail = String(payload.email).trim().toLowerCase();
+    const googleName = (payload.name && String(payload.name).trim()) || verifiedEmail.split('@')[0];
+    const googlePicture = payload.picture ? String(payload.picture).trim() : '';
+
+    // 1. Check existing user by verified Google ID (Scenario B)
+    let user = await User.findOne({ googleId });
+    let isNewUser = false;
+
+    if (user) {
+      // Optionally fill profile picture if missing without overwriting user-edited info
+      if (!user.profilePicture && googlePicture) {
+        user.profilePicture = googlePicture;
+        await user.save();
+      }
+    } else {
+      // 2. Check existing user by verified email address (Scenario C)
+      user = await User.findOne({ email: verifiedEmail });
+
+      if (user) {
+        if (user.googleId && user.googleId !== googleId) {
+          return res.status(409).json({
+            success: false,
+            message: 'An account conflict occurred for this email address.',
+          });
+        }
+
+        // Safely link Google identity to existing account without overwriting existing password or name
+        user.googleId = googleId;
+        if (!user.profilePicture && googlePicture) {
+          user.profilePicture = googlePicture;
+        }
+        user.authProvider = user.password ? 'both' : 'google';
+        await user.save();
+      } else {
+        // 3. Create new Google-authenticated user (Scenario A)
+        isNewUser = true;
+        user = await User.create({
+          name: googleName,
+          email: verifiedEmail,
+          googleId,
+          profilePicture: googlePicture,
+          authProvider: 'google',
+        });
+      }
+    }
+
+    return res.status(isNewUser ? 201 : 200).json({
+      success: true,
+      message: isNewUser ? 'Account created successfully with Google.' : 'Login successful.',
+      isNewUser,
+      token: generateToken(user._id),
+      user: formatUserPayload(user),
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'An account with this email or Google profile already exists. Please try signing in again.',
+      });
+    }
+    console.error('Google Auth Controller Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to complete Google authentication right now. Please try again.',
+    });
+  }
+};
+
 module.exports = {
   registerUser,
   loginUser,
+  googleAuth,
   getUserProfile,
   forgotPassword,
   resetPassword,

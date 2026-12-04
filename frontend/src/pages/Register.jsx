@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import GoogleAuthButton from '../components/GoogleAuthButton';
 import { FileCheck2, User, Mail, Lock, Eye, EyeOff, Sparkles, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const Register = () => {
@@ -160,6 +161,18 @@ const Register = () => {
             {submitting ? 'Creating Account...' : 'Create Account'}
           </button>
         </form>
+
+        <div className="auth-divider" role="separator" aria-label="OR">
+          <span>OR</span>
+        </div>
+
+        <GoogleAuthButton
+          label="Sign up with Google"
+          mode="signup"
+          disabled={submitting}
+          onSuccess={() => navigate('/analyze')}
+          onError={(msg) => setError(msg)}
+        />
 
         <div className="auth-footer-prompt">
           <span>Already have an account?</span>

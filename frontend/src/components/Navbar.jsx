@@ -106,7 +106,19 @@ const Navbar = () => {
             <div className="user-profile-menu">
               <div className="user-pill" onClick={() => navigate('/profile')}>
                 <div className="user-avatar-sm">
-                  {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                  {user?.profilePicture ? (
+                    <img
+                      src={user.profilePicture}
+                      alt={user?.name || 'User'}
+                      className="avatar-img-fit"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  ) : (
+                    user?.name ? user.name.charAt(0).toUpperCase() : 'U'
+                  )}
                 </div>
                 <span className="user-name-text">{user?.name || 'My Account'}</span>
               </div>

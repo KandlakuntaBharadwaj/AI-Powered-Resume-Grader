@@ -44,6 +44,16 @@ export const loginUser = async (credentials) => {
   }
 };
 
+// Google OAuth Sign-In / Sign-Up
+export const googleAuthUser = async (idToken) => {
+  try {
+    const response = await api.post('/auth/google', { idToken });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || error.message;
+  }
+};
+
 // Get Profile Data
 export const getProfile = async () => {
   try {
